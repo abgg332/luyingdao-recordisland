@@ -20,7 +20,7 @@ jobs:
       - name: Install dependencies
         run: brew install ldid dpkg
 
-      - name: Install Theos
+      - name: Install Theos (standard)
         run: |
           git clone --recursive https://github.com/theos/theos.git ~/theos
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
@@ -44,6 +44,43 @@ jobs:
           [ "$ok" = "1" ] || { echo "SDK 下载失败"; exit 1; }
           tar -xJf /tmp/sdk.tar.xz -C "$THEOS/sdks"
           ls "$THEOS/sdks"
+
+      - name: Build tweak (standard Theos, rootless layout first for dylib)
+        run: |
+          rm -rf .theos packages obj
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless ARCHS="arm64 arm64e"
+          mkdir -p roothide_payload
+          # 提取编译出的 dylib 和 plist
+          cp .theos/obj/debug/Luyingdao.dylib roothide_payload/ 2>/dev/null || true
+          cp Luyingdao.plist roothide_payload/ 2>/dev/null || true
+          ls roothide_payload/
+
+      - name: Reinstall Theos (roothide)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          rm -rf ~/theos "$THEOS"
+          bash -c "$(curl -fsSL https://raw.githubusercontent.com/roothide/theos/master/bin/install-theos)" || echo "== roothide Theos 安装脚本失败, 尝试继续"
+          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+          mkdir -p "$HOME/theos/sdks"
+          if [ ! -d "$HOME/theos/sdks/iPhoneOS16.5.sdk" ]; then
+            PRIMARY="https://github.com/abgg332/driftisland-pub/releases/download/sdk-cache/iPhoneOS16.5.sdk.tar.xz"
+            FALLBACK="https://github.com/theos/sdks/releases/download/master-146e41f/iPhoneOS16.5.sdk.tar.xz"
+            ok=0
+            for i in 1 2 3 4 5 6; do
+              for URL in "$PRIMARY" "$FALLBACK"; do
+                echo "== SDK 第 $i 轮 $URL"
+                if curl -fL --retry 2 --retry-delay 4 --retry-all-errors --connect-timeout 30 -o /tmp/sdk2.tar.xz "$URL" \
+                   && tar -tJf /tmp/sdk2.tar.xz >/dev/null 2>&1; then ok=1; break; fi
+                rm -f /tmp/sdk2.tar.xz; sleep 8
+              done
+              [ "$ok" = "1" ] && break
+              sleep 15
+            done
+            [ "$ok" = "1" ] || { echo "roothide SDK 补齐失败"; exit 1; }
+            tar -xJf /tmp/sdk2.tar.xz -C "$HOME/theos/sdks"
+          fi
+          ls "$HOME/theos/sdks"
 
       - name: Build roothide (arm64e)
         run: |
