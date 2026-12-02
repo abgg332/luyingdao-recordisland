@@ -14,4 +14,4 @@ include $(THEOS)/makefiles/bundle.mk
 after-stage::
 	@echo "==> 安装 PreferenceLoader 入口"
 	@mkdir -p "$(THEOS_STAGING_DIR)/Library/PreferenceLoader/Preferences"
-	@cp LuyingdaoPrefs.plist "$(THEOS_STAGING_DIR)/Library/PreferenceLoader/Preferences/"
+	@cp prefs/LuyingdaoPrefs.plist "$(THEOS_STAGING_DIR)/Library/PreferenceLoader/Preferences/"
