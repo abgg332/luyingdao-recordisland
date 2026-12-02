@@ -42,7 +42,7 @@
 			<key>defaults</key>
 			<string>com.luyingdao.recordislandprefs</string>
 			<key>key</key>
-			<string>AnimationFPS</string>
+			<string>AnimationTrailingFPS</string>
 			<key>label</key>
 			<string>动画帧率</string>
 			<key>max</key>

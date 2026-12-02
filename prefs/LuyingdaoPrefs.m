@@ -134,7 +134,7 @@
 - (void)refreshCellContentsWithSpecifier:(PSSpecifier *)specifier {
     [super refreshCellContentsWithSpecifier:specifier];
     NSUserDefaults *defaults = [[NSUserDefaults alloc]
-        initWithSuiteName:@"com.thefool.dynamicislandanimation.mask.prefs"];
+        initWithSuiteName:@"com.luyingdao.recordislandprefs"];
     NSString *name = [defaults stringForKey:@"MaskAssetName"];
     if (!name || [name length] == 0) name = @"default";
     self.titleLabel.text = [NSString stringWithFormat:@"当前遮罩素材: %@", name];

@@ -12,7 +12,7 @@
 		</dict>
 		<dict>
 			<key>PostNotification</key>
-			<string>com.thefool.dynamicislandanimation.mask.prefs/updateAssetName</string>
+			<string>com.luyingdao.recordislandprefs/updateAssetName</string>
 			<key>cell</key>
 			<string>PSStaticTextCell</string>
 			<key>cellClass</key>
@@ -20,7 +20,7 @@
 			<key>default</key>
 			<string>default</string>
 			<key>defaults</key>
-			<string>com.thefool.dynamicislandanimation.mask.prefs</string>
+			<string>com.luyingdao.recordislandprefs</string>
 			<key>key</key>
 			<string>MaskAssetName</string>
 			<key>label</key>
@@ -28,13 +28,13 @@
 		</dict>
 		<dict>
 			<key>PostNotification</key>
-			<string>com.thefool.dynamicislandanimation.mask.prefs/updateAnimationSetting</string>
+			<string>com.luyingdao.recordislandprefs/updateAnimationSetting</string>
 			<key>cell</key>
 			<string>PSSwitchCell</string>
 			<key>default</key>
 			<false/>
 			<key>defaults</key>
-			<string>com.thefool.dynamicislandanimation.mask.prefs</string>
+			<string>com.luyingdao.recordislandprefs</string>
 			<key>key</key>
 			<string>IsEnableMaskAssetRotation</string>
 			<key>label</key>
@@ -42,13 +42,13 @@
 		</dict>
 		<dict>
 			<key>PostNotification</key>
-			<string>com.thefool.dynamicislandanimation.mask.prefs/updateAnimationSetting</string>
+			<string>com.luyingdao.recordislandprefs/updateAnimationSetting</string>
 			<key>cell</key>
 			<string>PSSwitchCell</string>
 			<key>default</key>
 			<false/>
 			<key>defaults</key>
-			<string>com.thefool.dynamicislandanimation.mask.prefs</string>
+			<string>com.luyingdao.recordislandprefs</string>
 			<key>key</key>
 			<string>IsEnableMaskAssetReverseRotation</string>
 			<key>label</key>
@@ -56,7 +56,7 @@
 		</dict>
 		<dict>
 			<key>PostNotification</key>
-			<string>com.thefool.dynamicislandanimation.mask.prefs/updateAnimationSetting</string>
+			<string>com.luyingdao.recordislandprefs/updateAnimationSetting</string>
 			<key>cell</key>
 			<string>PSSliderCell</string>
 			<key>cellClass</key>
@@ -64,7 +64,7 @@
 			<key>default</key>
 			<integer>5</integer>
 			<key>defaults</key>
-			<string>com.thefool.dynamicislandanimation.mask.prefs</string>
+			<string>com.luyingdao.recordislandprefs</string>
 			<key>key</key>
 			<string>MaskAssetRotationFPS</string>
 			<key>label</key>

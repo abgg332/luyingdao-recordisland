@@ -8,3 +8,8 @@ LuyingdaoPrefs_FRAMEWORKS = Preferences UIKit
 LuyingdaoPrefs_RESOURCE_FILES = Info.plist Root.plist Mask.plist PlayingMini.plist PlayingTrailing.plist RecordingMini.plist RecordingTrailing.plist icon.png icon@2x.png icon@3x.png
 
 include $(THEOS)/makefiles/bundle.mk
+
+after-stage::
+	@echo "==> 安装 PreferenceLoader 入口"
+	@mkdir -p "$(THEOS_STAGING_DIR)/Library/PreferenceLoader/Preferences"
+	@cp LuyingdaoPrefs.plist "$(THEOS_STAGING_DIR)/Library/PreferenceLoader/Preferences/"
