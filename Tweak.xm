@@ -269,7 +269,7 @@ static void recordingPollTimerCallback(void) {
 
 %ctor {
     gIslandViews = [NSMapTable weakToStrongObjectsMapTable];
-    LOG(@"%ctor 开始，pid=%d", getpid());
+    LOG(@"%%ctor 开始，pid=%d", getpid());
 
     CFNotificationCenterRef darwinCenter = CFNotificationCenterGetDarwinNotifyCenter();
     const char *prefNotifNames[] = {
@@ -317,5 +317,5 @@ static void recordingPollTimerCallback(void) {
     });
     dispatch_resume(pollTimer);
 
-    LOG(@"%ctor 结束");
+    LOG(@"%%ctor 结束");
 }
