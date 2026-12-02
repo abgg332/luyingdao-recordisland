@@ -1,0 +1,10 @@
+Package: com.luyingdao.recordisland
+Name: 录屏岛 (Luyingdao)
+Version: 1.0.0
+Architecture: iphoneos-arm64e
+Description: 灵动岛录屏/歌词动画插件 (RecordIsland)
+Maintainer: abgg332
+Author: abgg332
+Depends: mobilesubstrate, firmware (>= 15.0)
+Pre-Depends: rootless-compat (>= 0.9)
+Section: Tweaks
