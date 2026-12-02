@@ -1,3 +1,16 @@
+//
+//  Tweak.xm
+//  录屏岛 (Luyingdao) - 修复版
+//
+//  基于原包逆向的真实接口重写：
+//    - 类不硬编码，用特征 selector 反查（NBXPillElement 等）
+//    - 显示用 setTrailingAnimationView: / leadingView / detachedMinimalView 真实 setter
+//    - layoutSubviews 里同步 overlay，不改 getter 返回值（避免类型错乱）
+//    - 素材路径：/var/mobile/DynamicIsland/eye/
+//    - 录屏检测：UIScreen.isCaptured + 轮询兜底
+//  无任何授权代码
+//
+
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
@@ -9,9 +22,8 @@
 #define CFSTR_PREF(cstr) CFStringCreateWithCString(kCFAllocatorDefault, (cstr), kCFStringEncodingUTF8)
 
 // ============ 运行时查找目标类 ============
-// SpringBoard 的灵动岛元素类名被 OLLVM 混淆，无法硬编码。
-// 实证特征：该类同时自己实现 setTrailingAnimationView: 和 detachedMinimalView
-//（只找类自有方法，避免误 hook 继承自 UIView 的普通子类）
+// 灵动岛元素类名被 OLLVM 混淆，无法硬编码。
+// 实证特征：该类**自己实现** setTrailingAnimationView: 和 detachedMinimalView
 static Class gIslandElementClass = nil;
 static BOOL gClassLocated = NO;
 
@@ -20,7 +32,6 @@ static IMP orig_setMiniAnimationView = nil;
 static IMP orig_layoutSubviews = nil;
 static IMP orig_setElementIdentifier = nil;
 
-// NSMapTable 弱引用 key，元素视图释放后自动清理，避免悬空指针
 static NSMapTable<UIView *, LuyingdaoAnimationView *> *gIslandViews = nil;
 
 static Class findIslandElementClass(void) {
@@ -29,7 +40,6 @@ static Class findIslandElementClass(void) {
     Class *classes = objc_copyClassList(&count);
     for (unsigned int i = 0; i < count; i++) {
         Class cls = classes[i];
-        // 必须是类自己实现的方法（class_copyMethodList），不是继承来的
         BOOL hasTrailing = NO, hasDetached = NO;
         unsigned int mcount = 0;
         Method *methods = class_copyMethodList(cls, &mcount);
@@ -81,7 +91,6 @@ static void attachIslandToElementView(UIView *elementUIView) {
         [elementUIView bringSubviewToFront:animView];
     }
     [animView updateSettings];
-    // 始终根据录屏状态决定是否启动动画
     if (isScreenRecording()) {
         [animView startAnimation];
     } else {
@@ -161,7 +170,6 @@ static void replaced_setElementIdentifier(id self, SEL _cmd, NSString *identifie
 static void prefsChangedCallback(CFNotificationCenterRef center, void *observer,
                                  CFStringRef name, const void *object, CFDictionaryRef userInfo) {
     [[LuyingdaoConfig sharedConfig] reloadPrefs];
-    // 配置变更后重新应用到所有已挂载的动画视图
     NSEnumerator *enumerator = [gIslandViews keyEnumerator];
     UIView *key;
     while ((key = [enumerator nextObject])) {
@@ -200,7 +208,7 @@ static void recordingPollTimerCallback(void) {
 %ctor {
     gIslandViews = [NSMapTable weakToStrongObjectsMapTable];
 
-    // 设置页改动后实时同步（Darwin 通知，无需注销）
+    // 设置页改动后实时同步
     CFNotificationCenterRef darwinCenter = CFNotificationCenterGetDarwinNotifyCenter();
     const char *prefNotifNames[] = {
         "com.luyingdao.recordislandprefs/updateEnableAnimation",
@@ -220,25 +228,21 @@ static void recordingPollTimerCallback(void) {
         NSLog(@"[录屏岛] 找到目标类: %@", NSStringFromClass(targetClass));
 
         Method m;
-
         m = class_getInstanceMethod(targetClass, @selector(setTrailingAnimationView:));
         if (m) {
             MSHookMessageEx(targetClass, @selector(setTrailingAnimationView:),
                             (IMP)&replaced_setTrailingAnimationView, (IMP *)&orig_setTrailingAnimationView);
         }
-
         m = class_getInstanceMethod(targetClass, @selector(setMiniAnimationView:));
         if (m) {
             MSHookMessageEx(targetClass, @selector(setMiniAnimationView:),
                             (IMP)&replaced_setMiniAnimationView, (IMP *)&orig_setMiniAnimationView);
         }
-
         m = class_getInstanceMethod(targetClass, @selector(layoutSubviews));
         if (m) {
             MSHookMessageEx(targetClass, @selector(layoutSubviews),
                             (IMP)&replaced_layoutSubviews, (IMP *)&orig_layoutSubviews);
         }
-
         m = class_getInstanceMethod(targetClass, @selector(setElementIdentifier:));
         if (m) {
             MSHookMessageEx(targetClass, @selector(setElementIdentifier:),
