@@ -10,8 +10,3 @@ LuyingdaoPrefs_RESOURCE_FILES = Info.plist Root.plist Mask.plist PlayingMini.pli
 LuyingdaoPrefs_LDFLAGS = -Wl,-undefined,dynamic_lookup
 
 include $(THEOS)/makefiles/bundle.mk
-
-after-stage::
-	@echo "==> 安装 PreferenceLoader 入口"
-	@mkdir -p "$(THEOS_STAGING_DIR)/Library/PreferenceLoader/Preferences"
-	@cp prefs/LuyingdaoPrefs.plist "$(THEOS_STAGING_DIR)/Library/PreferenceLoader/Preferences/"
