@@ -15,7 +15,7 @@
 
 static NSString *const kLogTag = @"[录屏岛]";
 
-#define LOG(...) NSLog(@"%@ %@", kLogTag, [NSString stringWithFormat:__VA_ARGS__])
+#define LOG(fmt, ...) NSLog(@"[录屏岛] " fmt, ##__VA_ARGS__)
 
 // ============ 运行时查找目标类 ============
 static Class gIslandElementClass = nil;
