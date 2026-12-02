@@ -1,7 +1,7 @@
 include $(THEOS)/makefiles/common.mk
 
 BUNDLE_NAME = LuyingdaoPrefs
-LuyingdaoPrefs_FILES = LuyingdaoPrefs.m
+LuyingdaoPrefs_FILES = LuyingdaoPrefs.m LuyingdaoConfig.m
 LuyingdaoPrefs_CFLAGS = -fobjc-arc -Wno-deprecated-declarations
 LuyingdaoPrefs_INSTALL_PATH = /Library/PreferenceBundles
 LuyingdaoPrefs_FRAMEWORKS = UIKit
