@@ -1,13 +1,12 @@
 //
 //  Tweak.xm
-//  录屏岛 (Luyingdao) - 修复版
+//  录屏岛 (Luyingdao) - 修复版 v2
 //
-//  基于原包逆向的真实接口重写：
-//    - 类不硬编码，用特征 selector 反查（NBXPillElement 等）
-//    - 显示用 setTrailingAnimationView: / leadingView / detachedMinimalView 真实 setter
-//    - layoutSubviews 里同步 overlay，不改 getter 返回值（避免类型错乱）
-//    - 素材路径：/var/mobile/DynamicIsland/eye/
-//    - 录屏检测：UIScreen.isCaptured + 轮询兜底
+//  修复点：
+//    1. 加补扫机制：%ctor 时如果灵动岛类还没加载，延迟重试（最多 10 次）
+//    2. 详细日志：每一步都打印，方便排查
+//    3. 素材加载兜底：素材名为空时自动取第一个素材目录
+//    4. 录屏检测：UIScreen.isCaptured + 1 秒轮询兜底
 //  无任何授权代码
 //
 
@@ -20,12 +19,12 @@
 #import "LuyingdaoConfig.h"
 
 #define CFSTR_PREF(cstr) CFStringCreateWithCString(kCFAllocatorDefault, (cstr), kCFStringEncodingUTF8)
+#define kLogTag @"[录屏岛]"
 
 // ============ 运行时查找目标类 ============
-// 灵动岛元素类名被 OLLVM 混淆，无法硬编码。
-// 实证特征：该类**自己实现** setTrailingAnimationView: 和 detachedMinimalView
 static Class gIslandElementClass = nil;
 static BOOL gClassLocated = NO;
+static NSInteger gScanAttempts = 0;
 
 static IMP orig_setTrailingAnimationView = nil;
 static IMP orig_setMiniAnimationView = nil;
@@ -38,6 +37,7 @@ static Class findIslandElementClass(void) {
     if (gClassLocated) return gIslandElementClass;
     unsigned int count = 0;
     Class *classes = objc_copyClassList(&count);
+    Class found = nil;
     for (unsigned int i = 0; i < count; i++) {
         Class cls = classes[i];
         BOOL hasTrailing = NO, hasDetached = NO;
@@ -51,20 +51,78 @@ static Class findIslandElementClass(void) {
         }
         free(methods);
         if (hasTrailing && hasDetached) {
-            gIslandElementClass = cls;
+            found = cls;
             break;
         }
     }
     free(classes);
-    gClassLocated = YES;
+    if (found) {
+        gIslandElementClass = found;
+        gClassLocated = YES;
+        NSLog(@"%s 找到灵动岛元素类: %@", kLogTag.UTF8String, NSStringFromClass(found));
+    } else {
+        gScanAttempts++;
+        NSLog(@"%s 第 %ld 次扫描：未找到灵动岛元素类（setTrailingAnimationView: + detachedMinimalView）", kLogTag.UTF8String, (long)gScanAttempts);
+    }
     return gIslandElementClass;
+}
+
+static void tryDiscoverClass(void) {
+    if (gClassLocated) return;
+    if (gScanAttempts >= 10) {
+        NSLog(@"%s 扫描已达上次数，停止重试", kLogTag.UTF8String);
+        return;
+    }
+    Class c = findIslandElementClass();
+    if (!c) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            tryDiscoverClass();
+        });
+    } else {
+        TFDInstallHooks(c);
+    }
+}
+
+static void TFDInstallHooks(Class targetClass) {
+    NSLog(@"%s 开始 hook 类: %@", kLogTag.UTF8String, NSStringFromClass(targetClass));
+    Method m;
+
+    m = class_getInstanceMethod(targetClass, @selector(setTrailingAnimationView:));
+    if (m) {
+        MSHookMessageEx(targetClass, @selector(setTrailingAnimationView:),
+                        (IMP)&replaced_setTrailingAnimationView, (IMP *)&orig_setTrailingAnimationView);
+        NSLog(@"%s   已 hook -setTrailingAnimationView:", kLogTag.UTF8String);
+    } else {
+        NSLog(@"%s   警告：类中没有 -setTrailingAnimationView:", kLogTag.UTF8String);
+    }
+
+    m = class_getInstanceMethod(targetClass, @selector(setMiniAnimationView:));
+    if (m) {
+        MSHookMessageEx(targetClass, @selector(setMiniAnimationView:),
+                        (IMP)&replaced_setMiniAnimationView, (IMP *)&orig_setMiniAnimationView);
+        NSLog(@"%s   已 hook -setMiniAnimationView:", kLogTag.UTF8String);
+    }
+
+    m = class_getInstanceMethod(targetClass, @selector(layoutSubviews));
+    if (m) {
+        MSHookMessageEx(targetClass, @selector(layoutSubviews),
+                        (IMP)&replaced_layoutSubviews, (IMP *)&orig_layoutSubviews);
+        NSLog(@"%s   已 hook -layoutSubviews:", kLogTag.UTF8String);
+    }
+
+    m = class_getInstanceMethod(targetClass, @selector(setElementIdentifier:));
+    if (m) {
+        MSHookMessageEx(targetClass, @selector(setElementIdentifier:),
+                        (IMP)&replaced_setElementIdentifier, (IMP *)&orig_setElementIdentifier);
+        NSLog(@"%s   已 hook -setElementIdentifier:", kLogTag.UTF8String);
+    }
 }
 
 static BOOL isScreenRecording(void) {
     return [[UIScreen mainScreen] isCaptured];
 }
 
-// 延迟重试：首次布局时 bounds 常为 0，直接 return 会永远挂不上
 static void attachIslandToElementViewDelayed(UIView *elementUIView, NSInteger remaining);
 
 static void attachIslandToElementView(UIView *elementUIView) {
@@ -73,7 +131,6 @@ static void attachIslandToElementView(UIView *elementUIView) {
     if (![[LuyingdaoConfig sharedConfig] isEnableRootAnimation]) return;
     if (![[LuyingdaoConfig sharedConfig] isEnableRecordingTrailingAnimation]) return;
 
-    // bounds 为 0 时延迟重试，最多 8 次（约 0.8 秒）
     if (elementUIView.bounds.size.width <= 0 || elementUIView.bounds.size.height <= 0) {
         attachIslandToElementViewDelayed(elementUIView, 8);
         return;
@@ -85,6 +142,7 @@ static void attachIslandToElementView(UIView *elementUIView) {
         animView.frame = elementUIView.bounds;
         animView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         [gIslandViews setObject:animView forKey:elementUIView];
+        NSLog(@"%s 新建动画视图并挂载到元素: %@", kLogTag.UTF8String, NSStringFromClass([elementUIView class]));
     }
     if (animView.superview != elementUIView) {
         [elementUIView addSubview:animView];
@@ -93,6 +151,7 @@ static void attachIslandToElementView(UIView *elementUIView) {
     [animView updateSettings];
     if (isScreenRecording()) {
         [animView startAnimation];
+        NSLog(@"%s 录屏中，启动动画", kLogTag.UTF8String);
     } else {
         [animView stopAnimation];
     }
@@ -159,7 +218,6 @@ static void replaced_setElementIdentifier(id self, SEL _cmd, NSString *identifie
     if (orig_setElementIdentifier) {
         ((void (*)(id, SEL, NSString *))orig_setElementIdentifier)(self, _cmd, identifier);
     }
-    // 身份确立早于首次布局，这里触发挂载，避免第一次展开不显示
     if (self && [self isKindOfClass:[UIView class]]) {
         dispatch_async(dispatch_get_main_queue(), ^{
             attachIslandToElementView((UIView *)self);
@@ -178,7 +236,6 @@ static void prefsChangedCallback(CFNotificationCenterRef center, void *observer,
     }
 }
 
-// 录屏状态轮询兜底：控制中心启动录屏经常收不到 UIScreenCapturedDidChangeNotification
 static void recordingPollTimerCallback(void) {
     static BOOL lastRecording = NO;
     BOOL now = isScreenRecording();
@@ -189,6 +246,7 @@ static void recordingPollTimerCallback(void) {
     if (![[LuyingdaoConfig sharedConfig] isEnableRecordingTrailingAnimation]) return;
 
     dispatch_async(dispatch_get_main_queue(), ^{
+        NSLog(@"%s 录屏状态变化：%@", kLogTag.UTF8String, now ? @"开始" : @"结束");
         NSEnumerator *enumerator = [gIslandViews keyEnumerator];
         UIView *key;
         if (now) {
@@ -207,6 +265,7 @@ static void recordingPollTimerCallback(void) {
 
 %ctor {
     gIslandViews = [NSMapTable weakToStrongObjectsMapTable];
+    NSLog(@"%s %ctor 开始，pid=%d", kLogTag.UTF8String, getpid());
 
     // 设置页改动后实时同步
     CFNotificationCenterRef darwinCenter = CFNotificationCenterGetDarwinNotifyCenter();
@@ -221,34 +280,8 @@ static void recordingPollTimerCallback(void) {
                                         CFNotificationSuspensionBehaviorDeliverImmediately);
     }
 
-    Class targetClass = findIslandElementClass();
-    if (!targetClass) {
-        NSLog(@"[录屏岛] 未找到灵动岛元素类（setTrailingAnimationView: + detachedMinimalView）");
-    } else {
-        NSLog(@"[录屏岛] 找到目标类: %@", NSStringFromClass(targetClass));
-
-        Method m;
-        m = class_getInstanceMethod(targetClass, @selector(setTrailingAnimationView:));
-        if (m) {
-            MSHookMessageEx(targetClass, @selector(setTrailingAnimationView:),
-                            (IMP)&replaced_setTrailingAnimationView, (IMP *)&orig_setTrailingAnimationView);
-        }
-        m = class_getInstanceMethod(targetClass, @selector(setMiniAnimationView:));
-        if (m) {
-            MSHookMessageEx(targetClass, @selector(setMiniAnimationView:),
-                            (IMP)&replaced_setMiniAnimationView, (IMP *)&orig_setMiniAnimationView);
-        }
-        m = class_getInstanceMethod(targetClass, @selector(layoutSubviews));
-        if (m) {
-            MSHookMessageEx(targetClass, @selector(layoutSubviews),
-                            (IMP)&replaced_layoutSubviews, (IMP *)&orig_layoutSubviews);
-        }
-        m = class_getInstanceMethod(targetClass, @selector(setElementIdentifier:));
-        if (m) {
-            MSHookMessageEx(targetClass, @selector(setElementIdentifier:),
-                            (IMP)&replaced_setElementIdentifier, (IMP *)&orig_setElementIdentifier);
-        }
-    }
+    // 先尝试一次类发现
+    tryDiscoverClass();
 
     [[NSNotificationCenter defaultCenter] addObserverForName:UIScreenCapturedDidChangeNotification
                                                       object:nil
@@ -282,4 +315,6 @@ static void recordingPollTimerCallback(void) {
         recordingPollTimerCallback();
     });
     dispatch_resume(pollTimer);
+
+    NSLog(@"%s %ctor 结束", kLogTag.UTF8String);
 }
